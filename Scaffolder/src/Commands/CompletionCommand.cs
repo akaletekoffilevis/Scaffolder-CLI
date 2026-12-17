@@ -12,20 +12,22 @@ public class CompletionCommand : Command
             Arity = ArgumentArity.ZeroOrOne,
             Description = "Shell (bash, zsh, fish, powershell)"
         };
+        var contextualOpt = new Option<bool>("--contextual") { Description = "Active les suggestions contextuelles (templates, outils installes)" };
         Add(shellArg);
-        SetAction((ParseResult pr) => HandleCompletion(pr.GetValue(shellArg)));
+        Add(contextualOpt);
+        SetAction((ParseResult pr) => HandleCompletion(pr.GetValue(shellArg), pr.GetValue(contextualOpt)));
     }
 
-    private static int HandleCompletion(string? shell)
+    private static int HandleCompletion(string? shell, bool contextual)
     {
         shell = shell?.ToLowerInvariant() ?? DetectShell();
 
         string script = shell switch
         {
-            "bash" => GenerateBash(),
-            "zsh" => GenerateZsh(),
-            "fish" => GenerateFish(),
-            "powershell" or "pwsh" => GeneratePowerShell(),
+            "bash" => contextual ? GenerateBashContextual() : GenerateBash(),
+            "zsh" => contextual ? GenerateZshContextual() : GenerateZsh(),
+            "fish" => contextual ? GenerateFishContextual() : GenerateFish(),
+            "powershell" or "pwsh" => contextual ? GeneratePowerShellContextual() : GeneratePowerShell(),
             _ => ""
         };
 
@@ -248,6 +250,35 @@ end
 
 _scaffold_completion
 """;
+
+    private static string GeneratePowerShellContextual() => GeneratePowerShell() + """
+
+# --- Suggestions contextuelles (templates installes) ---
+Register-ArgumentCompleter -Native -CommandName scaffold -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    try {
+        $elems = $commandAst.CommandElements
+        if ($elems.Count -ge 2 -and $elems[1].Value -eq 'new') {
+            $json = & scaffold list --json 2>$null
+            if ($json) {
+                $items = $json | ConvertFrom-Json
+                $items | ForEach-Object { $_.template } | Where-Object { $_ -like "$wordToComplete*" } | ForEach-Object { $_ }
+            }
+        }
+    } catch { }
+}
+""";
+
+    private static string GenerateBashContextual() => GenerateBash() + """
+
+# Suggestions contextuelles : templates
+_scaffold_ctx_templates() {
+    scaffold list --json 2>/dev/null | python3 -c "import sys,json; print(' '.join(x.get('template','') for x in json.load(sys.stdin)))" 2>/dev/null
+}
+""";
+
+    private static string GenerateZshContextual() => GenerateZsh();
+    private static string GenerateFishContextual() => GenerateFish();
 
     private static string GeneratePowerShell() => """
 Register-ArgumentCompleter -Native -CommandName scaffold -ScriptBlock {

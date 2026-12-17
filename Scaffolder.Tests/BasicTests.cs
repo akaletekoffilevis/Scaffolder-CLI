@@ -189,7 +189,18 @@ public class ProcessServiceTests
     [Fact]
     public async Task RunAsync_EchoCommand_ReturnsZero()
     {
-        var result = await ProcessService.RunAsync("echo", "hello");
+        string fileName, arguments;
+        if (OperatingSystem.IsWindows())
+        {
+            fileName = "cmd";
+            arguments = "/c echo hello";
+        }
+        else
+        {
+            fileName = "echo";
+            arguments = "hello";
+        }
+        var result = await ProcessService.RunAsync(fileName, arguments);
         Assert.Equal(0, result.ExitCode);
         Assert.Contains("hello", result.Output);
     }

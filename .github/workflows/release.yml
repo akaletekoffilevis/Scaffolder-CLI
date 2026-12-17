@@ -19,6 +19,7 @@ jobs:
           - linux-arm64
           - win-x64
           - win-x86
+          - win-arm64
           - osx-x64
           - osx-arm64
         include:
@@ -31,6 +32,8 @@ jobs:
           - rid: win-x64
             os: windows-latest
           - rid: win-x86
+            os: windows-latest
+          - rid: win-arm64
             os: windows-latest
           - rid: osx-x64
             os: macos-latest

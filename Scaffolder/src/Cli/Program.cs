@@ -17,6 +17,9 @@ catch (Exception ex)
     ConsoleService.Warning($"Impossible initialiser la base locale : {ex.Message}");
 }
 
+// Applique une mise a jour en attente (telechargee lors d'un lancement precedent).
+UpdateService.ApplyPendingUpdate();
+
 var rootCommand = RootFactory.Create();
 
 rootCommand.Aliases.Add("scaff");
@@ -50,10 +53,11 @@ rootCommand.SetAction((ParseResult pr) =>
     return 0;
 });
 
+int exitCode;
 try
 {
     var config = new InvocationConfiguration();
-    return await rootCommand.Parse(scaffoldArgs).InvokeAsync(config);
+    exitCode = await rootCommand.Parse(scaffoldArgs).InvokeAsync(config);
 }
 catch (OperationCanceledException)
 {
@@ -76,3 +80,18 @@ catch (Exception ex)
 
     return 1;
 }
+
+// Mise a jour automatique : seulement si pas de sous-commande (session interactive),
+// pour ne pas ralentir les commandes scriptees. Le telechargement se fait en arriere-plan.
+if (scaffoldArgs.Length == 0)
+{
+    try
+    {
+        using var cts = new CancellationTokenSource(TimeSpan.FromSeconds(15));
+        await UpdateService.AutoCheckAsync().WaitAsync(cts.Token);
+    }
+    catch (OperationCanceledException) { /* timeout acceptable */ }
+    catch { /* ignore */ }
+}
+
+return exitCode;

@@ -19,7 +19,7 @@ public static class AIService
     }
 
     public static bool HasApiKey =>
-        !string.IsNullOrWhiteSpace(ConfigService.Get(ConfigService.Keys.ApiKey));
+        Provider is "llama" or "ollama" || !string.IsNullOrWhiteSpace(ConfigService.Get(ConfigService.Keys.ApiKey));
 
     public static string Provider =>
         (ConfigService.Get(ConfigService.Keys.Provider) ?? "openai").Trim().ToLowerInvariant();
@@ -34,6 +34,7 @@ public static class AIService
         "grok" => "grok-2-latest",
         "mistral" => "mistral-small-latest",
         "deepseek" => "deepseek-chat",
+        "llama" or "ollama" => "llama3",
         _ => "gpt-4o-mini"
     };
 
@@ -44,12 +45,14 @@ public static class AIService
         if (string.IsNullOrWhiteSpace(prompt))
             return null;
 
-        var key = ConfigService.Get(ConfigService.Keys.ApiKey);
-        if (string.IsNullOrWhiteSpace(key))
-            return null;
-
         var provider = Provider;
         var model = Model;
+        var key = ConfigService.Get(ConfigService.Keys.ApiKey) ?? "";
+
+        if (provider is not ("llama" or "ollama") && string.IsNullOrWhiteSpace(key))
+            return null;
+
+        var baseUrl = ConfigService.Get("llamaUrl") ?? "http://localhost:11434/v1/chat/completions";
 
         try
         {
@@ -63,6 +66,8 @@ public static class AIService
                     "https://api.mistral.ai/v1/chat/completions", prompt, system, model, key, maxTokens, temperature),
                 "deepseek" => await AskOpenAiCompatibleAsync(
                     "https://api.deepseek.com/v1/chat/completions", prompt, system, model, key, maxTokens, temperature),
+                "llama" or "ollama" => await AskOpenAiCompatibleAsync(
+                    baseUrl, prompt, system, model, key, maxTokens, temperature),
                 _ => await AskOpenAiCompatibleAsync(
                     "https://api.openai.com/v1/chat/completions", prompt, system, model, key, maxTokens, temperature)
             };
@@ -95,7 +100,8 @@ public static class AIService
         var response = await SendWithRetryAsync(url, () =>
         {
             var msg = new HttpRequestMessage(HttpMethod.Post, url);
-            msg.Headers.Add("Authorization", $"Bearer {key}");
+            if (!string.IsNullOrWhiteSpace(key))
+                msg.Headers.Add("Authorization", $"Bearer {key}");
             msg.Content = JsonContent.Create(body, JsonContext.Default.AiChatRequest);
             return msg;
         });
@@ -263,8 +269,12 @@ public static class AIService
         if (!HasApiKey)
             return KnowledgeBase.Suggest(keywords);
 
+        // Analyse le code existant pour contextualiser la suggestion.
+        var context = AnalyzeExistingProject();
+
         var result = await AskAsync(
             $"Tu es un assistant qui conseille des templates de projet. " +
+            (string.IsNullOrWhiteSpace(context) ? "" : $"Contexte du projet existant : {context}. ") +
             $"L'utilisateur cherche un template pour : {string.Join(" ", keywords)}. " +
             $"Reponds UNIQUEMENT par le nom du template parmi : " +
             $"dotnet console, dotnet webapi, dotnet blazor, dotnet maui, dotnet classlib, " +
@@ -318,5 +328,50 @@ public static class AIService
         var title = parts.Length > 1 ? parts[0].Replace("TITRE:", "").Trim() : $"Solution : {error}";
         var fix = parts.Length > 1 ? parts[1].Trim() : result;
         return (title, fix);
+    }
+
+    /// <summary>Analyse le projet courant pour fournir du contexte a l'assistant IA.</summary>
+    public static string AnalyzeExistingProject()
+    {
+        try
+        {
+            var cwd = Directory.GetCurrentDirectory();
+            var summary = new System.Text.StringBuilder();
+
+            var csproj = Directory.GetFiles(cwd, "*.csproj").FirstOrDefault();
+            if (csproj != null)
+            {
+                var content = File.ReadAllText(csproj);
+                summary.Append(".NET project; ");
+                if (content.Contains("Microsoft.NET.Sdk.Web")) summary.Append("ASP.NET Core; ");
+                if (content.Contains("Microsoft.NET.Sdk.BlazorWebAssembly")) summary.Append("Blazor WASM; ");
+            }
+
+            var pkg = Path.Combine(cwd, "package.json");
+            if (File.Exists(pkg))
+            {
+                var json = File.ReadAllText(pkg);
+                summary.Append("Node.js project; ");
+                if (json.Contains("\"react\"")) summary.Append("React; ");
+                if (json.Contains("\"vue\"")) summary.Append("Vue; ");
+                if (json.Contains("\"next\"")) summary.Append("Next.js; ");
+                if (json.Contains("\"svelte\"")) summary.Append("Svelte; ");
+            }
+
+            if (File.Exists(Path.Combine(cwd, "Cargo.toml"))) summary.Append("Rust project; ");
+            if (File.Exists(Path.Combine(cwd, "go.mod"))) summary.Append("Go project; ");
+            if (File.Exists(Path.Combine(cwd, "requirements.txt")) || File.Exists(Path.Combine(cwd, "pyproject.toml"))) summary.Append("Python project; ");
+            if (File.Exists(Path.Combine(cwd, "pubspec.yaml"))) summary.Append("Flutter project; ");
+
+            var files = Directory.GetFiles(cwd).Select(Path.GetFileName).ToList();
+            if (files.Contains("Dockerfile")) summary.Append("Docker; ");
+            if (files.Contains(".git") || Directory.Exists(Path.Combine(cwd, ".git"))) summary.Append("Git; ");
+
+            return summary.ToString().Trim();
+        }
+        catch
+        {
+            return "";
+        }
     }
 }

@@ -72,6 +72,22 @@ Scaffolder-CLI/
 └── CONTRIBUTING.md
 ```
 
+## Synchronisation de la documentation
+
+Le site de documentation (`scaffold-docs`) consomme le catalogue des commandes du CLI.
+
+Pour régénérer `src/data/commands.ts` après avoir ajouté/modifié une commande :
+
+```bash
+cd Scaffolder
+dotnet build Scaffolder.csproj -c Release
+./bin/Release/net10.0/scaffold.exe commands --json > ../scaffold-docs/commands.json
+cd ../scaffold-docs
+npm run gen:commands
+```
+
+Ne pas éditer `src/data/commands.ts` à la main : il est auto-généré.
+
 ## Licence
 
 Ce projet est sous licence MIT. Voir [LICENSE](LICENSE).

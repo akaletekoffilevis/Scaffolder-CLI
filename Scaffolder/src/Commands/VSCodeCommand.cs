@@ -21,6 +21,21 @@ public class VSCodeCommand : Command
         launchCmd.SetAction(_ => HandleLaunch());
         Add(launchCmd);
 
+        var publishCmd = new Command("publish", "Emballe et publie l'extension sur le marketplace VS Code");
+        var dirOpt = new Option<string?>("--dir") { Description = "Dossier de l'extension (defaut : courant)" };
+        var tokenOpt = new Option<string?>("--token") { Description = "Personal Access Token du marketplace (ou via config vscodeToken)" };
+        var packageOnlyOpt = new Option<bool>("--package-only") { Description = "Genere le .vsix sans publier" };
+        publishCmd.Add(dirOpt);
+        publishCmd.Add(tokenOpt);
+        publishCmd.Add(packageOnlyOpt);
+        publishCmd.SetAction(async (pr) =>
+        {
+            var dir = pr.GetValue(dirOpt);
+            var token = pr.GetValue(tokenOpt);
+            var packageOnly = pr.GetValue(packageOnlyOpt);
+            return await HandlePublishAsync(dir, token, packageOnly);
+        });
+        Add(publishCmd);
         SetAction(_ =>
         {
             ConsoleService.Info("Sous-commandes : init, settings, launch");
@@ -237,6 +252,82 @@ Extension VS Code generee par Scaffolder.
 
         File.WriteAllText(Path.Combine(vscodeDir, "launch.json"), config);
         ConsoleService.Success(".vscode/launch.json genere.");
+        return 0;
+    }
+
+    private static async Task<int> HandlePublishAsync(string? dir, string? token, bool packageOnly)
+    {
+        var extDir = string.IsNullOrWhiteSpace(dir) ? Directory.GetCurrentDirectory() : dir!;
+        if (!File.Exists(Path.Combine(extDir, "package.json")))
+        {
+            ConsoleService.Error("Aucun package.json trouve dans ce dossier. Lance d'abord `scaffold vscode init <nom>`.");
+            return 1;
+        }
+
+        if (!ProcessService.CommandExists("npm"))
+        {
+            ConsoleService.Error("npm est requis pour publier une extension VS Code.");
+            return 1;
+        }
+
+        // Verification de vsce (local ou global)
+        var hasVsce = ProcessService.CommandExists("vsce") || ProcessService.CommandExists("npx");
+        if (!hasVsce)
+        {
+            ConsoleService.Error("vsce est requis. Installez-le : npm install -g @vscode/vsce");
+            ConsoleService.Info("Ou utilisez npx (inclus avec npm recent).");
+            return 1;
+        }
+
+        // Ensure dependencies
+        ConsoleService.Info("Installation des dependances (npm install)…");
+        var (npmExit, npmOut) = await ProcessService.RunAsync("npm", "install", extDir);
+        if (npmExit != 0)
+        {
+            ConsoleService.Error("Echec de npm install :");
+            ConsoleService.Error(npmOut);
+            return npmExit;
+        }
+
+        // Ensure vsce is available (via npx)
+        ConsoleService.Info("Empaquetage de l'extension (vsce package)…");
+        var (pkgExit, pkgOut) = await ProcessService.RunAsync("npx", "--yes @vscode/vsce package", extDir);
+        if (pkgExit != 0)
+        {
+            ConsoleService.Error("Echec de vsce package :");
+            ConsoleService.Error(pkgOut);
+            return pkgExit;
+        }
+        ConsoleService.Success("Extension empaquetee (.vsix genere).");
+        ConsoleService.Info(pkgOut);
+
+        if (packageOnly)
+        {
+            ConsoleService.Info("Mode --package-only : publication ignoree.");
+            return 0;
+        }
+
+        // Resolve token
+        if (string.IsNullOrWhiteSpace(token))
+            token = ConfigService.Get("vscodeToken");
+
+        if (string.IsNullOrWhiteSpace(token))
+        {
+            ConsoleService.Warning("Aucun token marketplace fourni. Definis-le via --token ou `scaffold config set vscodeToken <pat>`.");
+            ConsoleService.Info("Publication ignoree. Le .vsix est pret pour une publication manuelle.");
+            return 0;
+        }
+
+        ConsoleService.Info("Publication sur le marketplace VS Code…");
+        var (pubExit, pubOut) = await ProcessService.RunAsync("npx", $"--yes @vscode/vsce publish --pat {token}", extDir);
+        if (pubExit != 0)
+        {
+            ConsoleService.Error("Echec de la publication :");
+            ConsoleService.Error(pubOut);
+            return pubExit;
+        }
+        ConsoleService.Success("Extension publiee avec succes sur le marketplace VS Code.");
+        ConsoleService.Info(pubOut);
         return 0;
     }
 }

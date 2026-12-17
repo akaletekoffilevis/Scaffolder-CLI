@@ -24,6 +24,9 @@ public static class ConfigService
         public const string DefaultAuth = "defaultAuth";
         public const string DefaultDb = "defaultDb";
         public const string DefaultArch = "defaultArch";
+        public const string AutoUpdate = "autoUpdate";
+        public const string LastUpdateCheck = "lastUpdateCheck";
+        public const string PendingUpdateVersion = "pendingUpdateVersion";
 
         public static string LockKey(string template) => $"lock.{template}";
     }

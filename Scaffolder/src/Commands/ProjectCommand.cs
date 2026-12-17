@@ -16,9 +16,13 @@ public class ProjectCommand : Command
         var analyzeCmd = new Command("analyze", "Analyse un dossier et detecte le template/language");
         analyzeCmd.SetAction(_ => HandleAnalyze());
 
+        var archCmd = new Command("architecture", "Analyse l'architecture du projet et suggere des ameliorations");
+        archCmd.SetAction(_ => HandleArchitecture());
+
         Add(doctorCmd);
         Add(upgradeCmd);
         Add(analyzeCmd);
+        Add(archCmd);
 
         SetAction(_ =>
         {
@@ -195,6 +199,64 @@ public class ProjectCommand : Command
 
         Console.WriteLine($"  Git       : {Directory.Exists(Path.Combine(cwd, ".git"))}");
         Console.WriteLine($"  Docker    : {Directory.GetFiles(cwd, "Dockerfile*", SearchOption.AllDirectories).Any()}");
+
+        return 0;
+    }
+
+    private static int HandleArchitecture()
+    {
+        var cwd = Directory.GetCurrentDirectory();
+        ConsoleService.Info($"Analyse architecturale de : {cwd}");
+        Console.WriteLine();
+
+        var dirs = Directory.GetDirectories(cwd, "*", SearchOption.AllDirectories)
+            .Select(d => Path.GetRelativePath(cwd, d).ToLowerInvariant())
+            .ToList();
+
+        bool hasControllers = dirs.Any(d => d.Contains("controller"));
+        bool hasServices = dirs.Any(d => d.Contains("service"));
+        bool hasRepositories = dirs.Any(d => d.Contains("repository") || d.Contains("repo"));
+        bool hasModels = dirs.Any(d => d.Contains("model") || d.Contains("entity") || d.Contains("domain"));
+        bool hasViews = dirs.Any(d => d.Contains("view") || d.Contains("page") || d.Contains("component"));
+        bool hasTests = dirs.Any(d => d.Contains("test"));
+        bool hasMiddleware = dirs.Any(d => d.Contains("middleware"));
+        bool hasDto = dirs.Any(d => d.Contains("dto") || d.Contains("viewmodel"));
+
+        Console.WriteLine("  Structure detectee :");
+        Console.WriteLine($"    Controllers   : {(hasControllers ? "✅" : "➖")}");
+        Console.WriteLine($"    Services      : {(hasServices ? "✅" : "➖")}");
+        Console.WriteLine($"    Repositories  : {(hasRepositories ? "✅" : "➖")}");
+        Console.WriteLine($"    Models/Domain : {(hasModels ? "✅" : "➖")}");
+        Console.WriteLine($"    Views/Pages   : {(hasViews ? "✅" : "➖")}");
+        Console.WriteLine($"    DTOs          : {(hasDto ? "✅" : "➖")}");
+        Console.WriteLine($"    Middleware    : {(hasMiddleware ? "✅" : "➖")}");
+        Console.WriteLine($"    Tests         : {(hasTests ? "✅" : "❌ recommande")}");
+        Console.WriteLine();
+
+        string suggestion;
+        if (hasControllers && hasServices && hasRepositories && hasModels)
+            suggestion = "Architecture en couches (Clean / Onion) detectee. Bonne separation des responsabilites.";
+        else if (hasControllers && hasModels && !hasServices)
+            suggestion = "Pattern MVC simple. Suggestion : extraire la logique metier dans des Services.";
+        else if (hasServices && hasRepositories)
+            suggestion = "Pattern Repository + Service detecte. Pense a ajouter une couche Domain (DDD) si la logique grossit.";
+        else
+            suggestion = "Structure minimale. Suggestion : adopter une architecture en couches (Controllers -> Services -> Repositories -> Models).";
+
+        ConsoleService.Info("Suggestion :");
+        ConsoleService.Info($"  {suggestion}");
+        Console.WriteLine();
+
+        var tips = new List<string>();
+        if (!hasTests) tips.Add("Ajouter des tests unitaires (dossier tests/).");
+        if (!hasDto) tips.Add("Introduire des DTOs pour decoupler l'API des entites.");
+        if (!hasMiddleware && hasControllers) tips.Add("Ajouter un middleware pour la gestion globale des erreurs.");
+        if (hasControllers && !hasServices) tips.Add("Extraire la logique metier des controleurs vers des services.");
+        if (tips.Count > 0)
+        {
+            ConsoleService.Info("Recommandations :");
+            foreach (var t in tips) ConsoleService.Info($"  - {t}");
+        }
 
         return 0;
     }

@@ -39,11 +39,11 @@ public static class UpdateService
                     return plus > 0 ? v[..plus] : v;
                 }
 
-                return Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "2.5.0";
+                return Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "2.6.0";
             }
             catch
             {
-                return "2.5.0";
+                return "2.6.0";
             }
         }
     }
@@ -402,6 +402,117 @@ public static class UpdateService
             return false;
         }
     }
+
+    /// <summary>
+    /// Applique une mise a jour en attente (fichier scaffold.new a cote du binaire).
+    /// Retourne la version appliquee si une mise a jour a ete effectuee.
+    /// </summary>
+    public static string? ApplyPendingUpdate()
+    {
+        try
+        {
+            var binaryName = OperatingSystem.IsWindows() ? "scaffold.exe" : "scaffold";
+            var currentPath = ResolveCurrentBinaryPath(binaryName);
+            if (currentPath == null) return null;
+
+            var dir = Path.GetDirectoryName(currentPath)!;
+            var staging = Path.Combine(dir, binaryName + ".new");
+            if (!File.Exists(staging)) return null;
+
+            var pendingVersion = ConfigService.Get(ConfigService.Keys.PendingUpdateVersion);
+            var backup = currentPath + ".old";
+
+            // Renomme le binaire en cours d'execution (autorise sous Windows).
+            try { if (File.Exists(backup)) File.Delete(backup); } catch { /* ignore */ }
+            try { File.Move(currentPath, backup, overwrite: true); }
+            catch (IOException) { /* deja renomme */ }
+
+            File.Move(staging, currentPath, overwrite: true);
+
+            // Verification du nouveau binaire : s'il ne repond pas, restauration depuis .old.
+            var verify = ProcessService.RunAsync(currentPath, "--version");
+            var (vExit, _) = verify.GetAwaiter().GetResult();
+            if (vExit != 0 && File.Exists(backup))
+            {
+                ConsoleService.Warning("Le nouveau binaire ne repond pas, restauration de la version precedente.");
+                try { File.Move(currentPath, staging, overwrite: true); } catch { /* ignore */ }
+                File.Move(backup, currentPath, overwrite: true);
+                return null;
+            }
+
+            try { if (File.Exists(backup)) File.Delete(backup); } catch { /* ignore, sera nettoye plus tard */ }
+
+            if (!string.IsNullOrWhiteSpace(pendingVersion))
+                ConfigService.Set(ConfigService.Keys.PendingUpdateVersion, "");
+
+            ConsoleService.Success($"Scaffolder mis a jour vers v{pendingVersion ?? "nouvelle version"} (redemarre pour en profiter).");
+            return pendingVersion;
+        }
+        catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+        {
+            ConsoleService.Debug($"Application de la mise a jour en attente impossible : {ex.Message}");
+            return null;
+        }
+    }
+
+    /// <summary>
+    /// Verifie en arriere-plan s'il existe une mise a jour et la telecharge en staging
+    /// (scaffold.new) pour application au prochain lancement. Ne bloque pas.
+    /// </summary>
+    public static async Task AutoCheckAsync()
+    {
+        if ((ConfigService.Get(ConfigService.Keys.AutoUpdate) ?? "true")
+            .Equals("false", StringComparison.OrdinalIgnoreCase))
+            return;
+
+        // Evite de verifier trop souvent (max 1 fois par jour).
+        var last = ConfigService.Get(ConfigService.Keys.LastUpdateCheck);
+        if (!string.IsNullOrWhiteSpace(last) &&
+            DateTime.TryParse(last, out var lastDate) &&
+            (DateTime.UtcNow - lastDate).TotalHours < 24)
+            return;
+
+        try
+        {
+            ConfigService.Set(ConfigService.Keys.LastUpdateCheck, DateTime.UtcNow.ToString("o"));
+            var info = await CheckForUpdateDetailedAsync();
+            if (info == null) return;
+
+            var latest = info.Version;
+            if (string.IsNullOrWhiteSpace(latest)) return;
+            if (!IsNewer(latest, CurrentVersion)) return;
+
+            if (string.IsNullOrWhiteSpace(info.DownloadUrl)) return;
+
+            var binaryName = OperatingSystem.IsWindows() ? "scaffold.exe" : "scaffold";
+            var currentPath = ResolveCurrentBinaryPath(binaryName);
+            if (currentPath == null) return;
+
+            var dir = Path.GetDirectoryName(currentPath)!;
+            var staging = Path.Combine(dir, binaryName + ".new");
+
+            // Telecharge dans un fichier temporaire puis deplace.
+            var data = await Client.GetByteArrayAsync(info.DownloadUrl);
+            var tmp = staging + ".tmp";
+            await File.WriteAllBytesAsync(tmp, data);
+            File.Move(tmp, staging, overwrite: true);
+
+            ConfigService.Set(ConfigService.Keys.PendingUpdateVersion, latest);
+            ConsoleService.Info($"Mise a jour v{latest} telechargee. Elle sera appliquee au prochain lancement.");
+        }
+        catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or JsonException)
+        {
+            ConsoleService.Debug($"Auto-update impossible : {ex.Message}");
+        }
+    }
+
+    private static bool IsNewer(string latest, string current)
+    {
+        if (Version.TryParse(latest, out var lv) && Version.TryParse(current, out var cv))
+            return lv > cv;
+        return !string.Equals(latest, current, StringComparison.OrdinalIgnoreCase);
+    }
+
 }
 
 internal static class RuntimeInfo

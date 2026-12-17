@@ -29,8 +29,10 @@ public class PluginCommand : Command
 
         var createCmd = new Command("create", "Crée un squelette de plugin");
         var createNameArg = new Argument<string>("name") { Description = "Nom du plugin" };
+        var langOpt = new Option<string>("--language") { Description = "Langage du plugin : shell (defaut), python, node, dotnet" };
         createCmd.Add(createNameArg);
-        createCmd.SetAction((ParseResult pr) => HandleCreate(pr.GetValue(createNameArg)));
+        createCmd.Add(langOpt);
+        createCmd.SetAction((ParseResult pr) => HandleCreate(pr.GetValue(createNameArg), pr.GetValue(langOpt)));
 
         Add(listCmd);
         Add(addCmd);
@@ -253,13 +255,15 @@ public class PluginCommand : Command
         return 0;
     }
 
-    private static int HandleCreate(string? name)
+    private static int HandleCreate(string? name, string? language)
     {
         if (string.IsNullOrWhiteSpace(name))
         {
-            ConsoleService.Error("Usage : scaffold plugin create <nom>");
+            ConsoleService.Error("Usage : scaffold plugin create <nom> [--language shell|python|node|dotnet]");
             return 1;
         }
+
+        language = (language ?? "shell").Trim().ToLowerInvariant();
 
         var targetDir = Path.Combine(Paths.PluginsDir, name);
         if (Directory.Exists(targetDir))
@@ -294,24 +298,88 @@ public class PluginCommand : Command
 
         File.WriteAllText(Path.Combine(targetDir, "plugin.json"), pluginJson);
 
-        var mainScript = $$"""
-        #!/bin/bash
-        # {{name}} — Plugin Scaffolder
-        # Usage: scaffold {{name}}:hello [options]
+        string entryFile;
+        string entryContent;
+        switch (language)
+        {
+            case "python":
+                entryFile = "main.py";
+                entryContent = $$"""
+                #!/usr/bin/env python3
+                # {{name}} — Plugin Scaffolder
+                import sys
 
-        if [ "$1" = "hello" ]; then
-          echo "👋 Hello from {{name}} plugin!"
-          exit 0
-        fi
+                if len(sys.argv) > 1 and sys.argv[1] == "hello":
+                    print("👋 Hello from {{name}} plugin!")
+                    sys.exit(0)
 
-        echo "Plugin {{name}} - Commandes disponibles :"
-        echo "  hello    Affiche un message de bienvenue"
-        exit 1
-        """;
+                print("Plugin {{name}} - Commandes disponibles :")
+                print("  hello    Affiche un message de bienvenue")
+                sys.exit(1)
+                """;
+                break;
+            case "node":
+                entryFile = "main.js";
+                entryContent = $$"""
+                #!/usr/bin/env node
+                // {{name}} — Plugin Scaffolder
+                const args = process.argv.slice(2);
+                if (args[0] === "hello") {
+                  console.log("👋 Hello from {{name}} plugin!");
+                  process.exit(0);
+                }
+                console.log("Plugin {{name}} - Commandes disponibles :");
+                console.log("  hello    Affiche un message de bienvenue");
+                process.exit(1);
+                """;
+                break;
+            case "dotnet":
+                entryFile = "main.cs";
+                entryContent = $$"""
+                // {{name}} — Plugin Scaffolder
+                using System;
+                class Program {
+                    static int Main(string[] args) {
+                        if (args.Length > 0 && args[0] == "hello") {
+                            Console.WriteLine("👋 Hello from {{name}} plugin!");
+                            return 0;
+                        }
+                        Console.WriteLine("Plugin {{name}} - Commandes disponibles :");
+                        Console.WriteLine("  hello    Affiche un message de bienvenue");
+                        return 1;
+                    }
+                }
+                """;
+                break;
+            default:
+                language = "shell";
+                entryFile = "main.sh";
+                entryContent = $$"""
+                #!/bin/bash
+                # {{name}} — Plugin Scaffolder
+                # Usage: scaffold {{name}}:hello [options]
 
-        File.WriteAllText(Path.Combine(targetDir, "main.sh"), mainScript);
-        if (File.Exists("/bin/chmod"))
-            ProcessService.RunAsync("chmod", "+x \"" + Path.Combine(targetDir, "main.sh") + "\"", "/tmp").Wait();
+                if [ "$1" = "hello" ]; then
+                  echo "👋 Hello from {{name}} plugin!"
+                  exit 0
+                fi
+
+                echo "Plugin {{name}} - Commandes disponibles :"
+                echo "  hello    Affiche un message de bienvenue"
+                exit 1
+                """;
+                break;
+        }
+
+        File.WriteAllText(Path.Combine(targetDir, entryFile), entryContent);
+        // Mark entry point in plugin.json via a field
+        var metaPath = Path.Combine(targetDir, "plugin.json");
+        var metaText = File.ReadAllText(metaPath);
+        metaText = metaText.Replace("\"hooks\"", $"\"entry\": \"{entryFile}\",\n          \"hooks\"");
+        File.WriteAllText(metaPath, metaText);
+
+        if (entryFile.EndsWith(".sh") && File.Exists("/bin/chmod"))
+            ProcessService.RunAsync("chmod", "+x \"" + Path.Combine(targetDir, entryFile) + "\"", "/tmp").Wait();
 
         ConsoleService.Success($"Plugin '{name}' créé.");
         ConsoleService.Info($"  Chemin : {targetDir}");

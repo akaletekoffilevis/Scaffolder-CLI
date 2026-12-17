@@ -39,6 +39,19 @@ public class RegistryCommand : Command
         communityCmd.SetAction(_ => HandleCommunity());
         Add(communityCmd);
 
+        var shareCmd = new Command("share", "Partage les templates locaux avec l'équipe (git push vers le registry d'équipe)");
+        var repoOpt = new Option<string?>("--repo") { Description = "URL ou chemin du repo d'équipe (defaut : config teamRegistry)" };
+        shareCmd.Add(repoOpt);
+        shareCmd.SetAction(async (pr) => await HandleShareAsync(pr.GetValue(repoOpt)));
+
+        var syncCmd = new Command("sync", "Synchronise les templates depuis le registry d'équipe (git pull)");
+        var repoOpt2 = new Option<string?>("--repo") { Description = "URL ou chemin du repo d'équipe (defaut : config teamRegistry)" };
+        syncCmd.Add(repoOpt2);
+        syncCmd.SetAction(async (pr) => await HandleSyncAsync(pr.GetValue(repoOpt2)));
+
+        Add(shareCmd);
+        Add(syncCmd);
+
         SetAction(_ =>
         {
             ConsoleService.Info("Sous-commandes : search, install, list, graph, community");
@@ -267,6 +280,107 @@ public class RegistryCommand : Command
             ConsoleService.Info("  scaffold config set registry.url https://mon-registry.com");
         }
 
+        return 0;
+    }
+
+    private static async Task<int> HandleShareAsync(string? repo)
+    {
+        if (string.IsNullOrWhiteSpace(repo))
+            repo = ConfigService.Get("teamRegistry");
+
+        if (string.IsNullOrWhiteSpace(repo))
+        {
+            ConsoleService.Error("Aucun registry d'équipe configuré. Utilise --repo ou `scaffold config set teamRegistry <url>`.");
+            return 1;
+        }
+
+        var workDir = Path.Combine(Paths.ConfigDir, "team-templates");
+        Directory.CreateDirectory(workDir);
+
+        if (!Directory.Exists(Path.Combine(workDir, ".git")))
+        {
+            ConsoleService.Info("Clonage du repo d'équipe…");
+            var (cloneExit, cloneOut) = await ProcessService.RunAsync("git", $"clone {repo} {workDir}", Environment.CurrentDirectory);
+            if (cloneExit != 0 && !Directory.Exists(Path.Combine(workDir, ".git")))
+            {
+                // init new repo
+                await ProcessService.RunAsync("git", "init", workDir);
+                await ProcessService.RunAsync("git", $"remote add origin {repo}", workDir);
+            }
+        }
+
+        // Copy local templates into workDir
+        var localTpl = Path.Combine(Paths.ConfigDir, "templates");
+        if (Directory.Exists(localTpl))
+        {
+            foreach (var f in Directory.GetFiles(localTpl, "*", SearchOption.AllDirectories))
+            {
+                var rel = Path.GetRelativePath(localTpl, f);
+                var dest = Path.Combine(workDir, rel);
+                Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                File.Copy(f, dest, overwrite: true);
+            }
+        }
+
+        await ProcessService.RunAsync("git", "add -A", workDir);
+        var (commitExit, _) = await ProcessService.RunAsync("git", "commit -m \"share templates from scaffolder\"", workDir);
+        var (pushExit, pushOut) = await ProcessService.RunAsync("git", "push origin HEAD", workDir);
+        if (pushExit != 0)
+        {
+            ConsoleService.Error("Echec du push :");
+            ConsoleService.Error(pushOut);
+            return pushExit;
+        }
+        ConsoleService.Success("Templates partagés avec l'équipe.");
+        return 0;
+    }
+
+    private static async Task<int> HandleSyncAsync(string? repo)
+    {
+        if (string.IsNullOrWhiteSpace(repo))
+            repo = ConfigService.Get("teamRegistry");
+
+        if (string.IsNullOrWhiteSpace(repo))
+        {
+            ConsoleService.Error("Aucun registry d'équipe configuré. Utilise --repo ou `scaffold config set teamRegistry <url>`.");
+            return 1;
+        }
+
+        var workDir = Path.Combine(Paths.ConfigDir, "team-templates");
+        if (!Directory.Exists(Path.Combine(workDir, ".git")))
+        {
+            ConsoleService.Info("Clonage du repo d'équipe…");
+            var (cloneExit, cloneOut) = await ProcessService.RunAsync("git", $"clone {repo} {workDir}", Environment.CurrentDirectory);
+            if (cloneExit != 0)
+            {
+                ConsoleService.Error("Echec du clone :");
+                ConsoleService.Error(cloneOut);
+                return cloneExit;
+            }
+        }
+        else
+        {
+            var (pullExit, pullOut) = await ProcessService.RunAsync("git", "pull --rebase", workDir);
+            if (pullExit != 0)
+            {
+                ConsoleService.Error("Echec du pull :");
+                ConsoleService.Error(pullOut);
+                return pullExit;
+            }
+        }
+
+        // Copy team templates into local templates dir
+        var localTpl = Path.Combine(Paths.ConfigDir, "templates");
+        Directory.CreateDirectory(localTpl);
+        foreach (var f in Directory.GetFiles(workDir, "*", SearchOption.AllDirectories))
+        {
+            if (f.Contains(Path.Combine(workDir, ".git"))) continue;
+            var rel = Path.GetRelativePath(workDir, f);
+            var dest = Path.Combine(localTpl, rel);
+            Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+            File.Copy(f, dest, overwrite: true);
+        }
+        ConsoleService.Success("Templates synchronisés depuis l'équipe.");
         return 0;
     }
 }

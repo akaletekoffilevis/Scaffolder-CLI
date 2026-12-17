@@ -1,0 +1,15 @@
+{
+  "productName": "Scaffolder",
+  "version": "2.5.0",
+  "identifier": "com.scaffolder.desktop",
+  "build": {
+    "beforeDevCommand": "npm run dev",
+    "devUrl": "http://localhost:1420",
+    "beforeBuildCommand": "npm run build",
+    "frontendDist": "../dist"
+  },
+  "app": {
+    "windows": [{ "title": "Scaffolder", "width": 1024, "height": 768 }]
+  },
+  "bundle": { "active": true, "targets": "all" }
+}
