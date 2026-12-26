@@ -99,8 +99,9 @@ public class DocCommand : Command
         var binDir = AppContext.BaseDirectory;
         var candidates = new[]
         {
-            Path.Combine(binDir, "docs"),
             Path.Combine(binDir, "wwwroot"),
+            Path.Combine(binDir, "docs"),
+            Path.Combine(Directory.GetCurrentDirectory(), "wwwroot"),
             Path.Combine(Directory.GetCurrentDirectory(), "docs"),
         };
         foreach (var c in candidates)
