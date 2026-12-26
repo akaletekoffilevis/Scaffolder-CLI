@@ -53,6 +53,7 @@ public static class RootFactory
             new BugCommand(),
             new DeployCommand(),
             new DocsCommand(),
+            new DocCommand(),
             new StoreCommand(),
             new UpdateDepsCommand(),
             new WorkspaceCommand(),

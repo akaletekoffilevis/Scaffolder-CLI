@@ -240,7 +240,8 @@ public static class ScaffolderTui
             {
                 var f = FindFirst<TextField>(content);
                 var l = FindFirst<ListView>(content);
-                File.AppendAllText("/tmp/opencode/focus.log", $"T300 field.has={f?.HasFocus} list.has={l?.HasFocus} win.has={win.HasFocus} menu.has={menu.HasFocus}\n");
+                if (f is not null) f.SetFocus();
+                else l?.SetFocus();
                 return false;
             });
         }
@@ -296,11 +297,8 @@ public static class ScaffolderTui
     private static void FocusPrimary(View root)
     {
         var field = FindFirst<TextField>(root);
-        var okDbg = field?.SetFocus();
-        var listDbg = FindFirst<ListView>(root);
-        File.AppendAllText("/tmp/opencode/focus.log", $"T0 field.has={field?.HasFocus} list.has={listDbg?.HasFocus} list.canfocus={listDbg?.CanFocus} tabstop={field?.TabStop}\n");
-        File.AppendAllText("/tmp/opencode/focus.log", $"page={root.SubViews.Count} field={field?.Text}/{field?.Y} ok={okDbg} can={field?.CanFocus} vis={field?.Visible} en={field?.Enabled} init={field?.IsInitialized} has={field?.HasFocus} hasfocus-root={root.HasFocus}\n");
-        if (field is not null && okDbg == true) return;
+        var ok = field?.SetFocus();
+        if (field is not null && ok == true) return;
         FindFirst<ListView>(root)?.SetFocus();
     }
 

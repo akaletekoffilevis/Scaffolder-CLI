@@ -29,4 +29,10 @@
     <PackageReference Include="Terminal.Gui" Version="2.5.0" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Content Include="docs\**\*">
+      <CopyToOutputDirectory>PreserveNewest</CopyToOutputDirectory>
+    </Content>
+  </ItemGroup>
+
 </Project>
