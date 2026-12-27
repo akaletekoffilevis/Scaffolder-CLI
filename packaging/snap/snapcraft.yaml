@@ -1,0 +1,15 @@
+name: scaffold
+version: '2.6.0'
+summary: CLI universel pour generer des projets
+description: |
+  Scaffolder genere des projets prets a coder dans 15 ecosystemes.
+  107 commandes, interface terminal et web, mise a jour automatique.
+grade: stable
+confinement: strict
+base: core22
+parts:
+  scaffold:
+    plugin: dump
+    source: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.6.0/scaffold-linux-x64.tar.gz
+    organize:
+      scaffold: bin/scaffold

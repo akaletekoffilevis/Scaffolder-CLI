@@ -1,0 +1,22 @@
+{
+  "name": "scaffold-cli",
+  "version": "2.6.0",
+  "description": "CLI universel pour générer des projets dans tous les langages",
+  "bin": {
+    "scaffold": "bin/scaffold"
+  },
+  "scripts": {
+    "postinstall": "node scripts/install-binary.js"
+  },
+  "files": ["bin/", "scripts/"],
+  "os": ["linux", "darwin", "win32"],
+  "cpu": ["x64", "arm64"],
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/akaletekoffilevis/Scaffolder-CLI.git"
+  },
+  "license": "MIT",
+  "engines": {
+    "node": ">=18"
+  }
+}

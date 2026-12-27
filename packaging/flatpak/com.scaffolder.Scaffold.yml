@@ -1,0 +1,14 @@
+app-id: com.scaffolder.Scaffold
+runtime: org.freedesktop.Platform
+runtime-version: '23.08'
+sdk: org.freedesktop.Sdk
+command: scaffold
+modules:
+  - name: scaffold
+    buildsystem: simple
+    build-commands:
+      - install -D scaffold /app/bin/scaffold
+    sources:
+      - type: archive
+        url: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.6.0/scaffold-linux-x64.tar.gz
+        sha256: PLACEHOLDER_SHA256

@@ -1,0 +1,17 @@
+<?xml version="1.0"?>
+<package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
+  <metadata>
+    <id>scaffold</id>
+    <version>2.6.0</version>
+    <title>Scaffolder</title>
+    <authors>Koffi Levis Akalete</authors>
+    <owners>Koffi Levis Akalete</owners>
+    <description>CLI universel pour generer des projets dans tous les langages</description>
+    <projectUrl>https://github.com/akaletekoffilevis/Scaffolder-CLI</projectUrl>
+    <licenseUrl>https://github.com/akaletekoffilevis/Scaffolder-CLI/blob/main/LICENSE</licenseUrl>
+    <tags>cli scaffolding dotnet node rust go python</tags>
+  </metadata>
+  <files>
+    <file src="tools\**" target="tools" />
+  </files>
+</package>
