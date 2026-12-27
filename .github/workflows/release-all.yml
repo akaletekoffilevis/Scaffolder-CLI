@@ -112,11 +112,14 @@ jobs:
           generate_release_notes: true
 
   # ============================================
-  # 3. Publish to npm
+  # 3. Publish to npm (trusted publisher via OIDC)
   # ============================================
   npm-publish:
     needs: release
     runs-on: ubuntu-latest
+    permissions:
+      id-token: write
+      contents: read
     steps:
       - uses: actions/checkout@v4
         with:
@@ -134,9 +137,9 @@ jobs:
           sed -i "s/\"version\": \".*\"/\"version\": \"$VERSION\"/" package.json
           sed -i "s/const VERSION = require.*;/const VERSION = '$VERSION';/" scripts/install-binary.js
 
-      - name: Publish to npm
+      - name: Publish to npm (trusted publisher)
         working-directory: cli/packaging/npm
-        run: npm publish --access public
+        run: npm publish --access public --provenance
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
