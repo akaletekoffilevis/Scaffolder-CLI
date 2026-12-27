@@ -270,13 +270,35 @@ Extension VS Code generee par Scaffolder.
             return 1;
         }
 
-        // Verification de vsce (local ou global)
-        var hasVsce = ProcessService.CommandExists("vsce") || ProcessService.CommandExists("npx");
-        if (!hasVsce)
+        // Verification de vsce (local ou global) — support offline
+        var vscePath = ProcessService.FindCommand("vsce");
+        var npxPath = ProcessService.FindCommand("npx");
+        var offline = false;
+        if (vscePath == null && npxPath == null)
         {
             ConsoleService.Error("vsce est requis. Installez-le : npm install -g @vscode/vsce");
             ConsoleService.Info("Ou utilisez npx (inclus avec npm recent).");
+            ConsoleService.Info("Mode hors ligne : placez le binaire vsce dans le PATH.");
             return 1;
+        }
+
+        // Detection offline : pas de reseau
+        try
+        {
+            using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(3) };
+            var resp = client.GetAsync("https://registry.npmjs.org").Result;
+            offline = !resp.IsSuccessStatusCode;
+        }
+        catch { offline = true; }
+
+        if (offline)
+        {
+            ConsoleService.Warning("Mode hors ligne detecte. Utilisation de vsce local uniquement.");
+            if (vscePath == null)
+            {
+                ConsoleService.Error("vsce local introuvable. Installez-le : npm install -g @vscode/vsce");
+                return 1;
+            }
         }
 
         // Ensure dependencies
@@ -289,17 +311,29 @@ Extension VS Code generee par Scaffolder.
             return npmExit;
         }
 
-        // Ensure vsce is available (via npx)
+        // Empaquetage : vsce local si disponible (offline), sinon npx
         ConsoleService.Info("Empaquetage de l'extension (vsce package)…");
-        var (pkgExit, pkgOut) = await ProcessService.RunAsync("npx", "--yes @vscode/vsce package", extDir);
-        if (pkgExit != 0)
+        (int pkgExit, string pkgOut) pkgResult;
+        if (vscePath != null && offline)
+        {
+            pkgResult = await ProcessService.RunAsync("vsce", "package", extDir);
+        }
+        else if (vscePath != null)
+        {
+            pkgResult = await ProcessService.RunAsync("vsce", "package", extDir);
+        }
+        else
+        {
+            pkgResult = await ProcessService.RunAsync("npx", "--yes @vscode/vsce package", extDir);
+        }
+        if (pkgResult.pkgExit != 0)
         {
             ConsoleService.Error("Echec de vsce package :");
-            ConsoleService.Error(pkgOut);
-            return pkgExit;
+            ConsoleService.Error(pkgResult.pkgOut);
+            return pkgResult.pkgExit;
         }
         ConsoleService.Success("Extension empaquetee (.vsix genere).");
-        ConsoleService.Info(pkgOut);
+        ConsoleService.Info(pkgResult.pkgOut);
 
         if (packageOnly)
         {
@@ -319,15 +353,19 @@ Extension VS Code generee par Scaffolder.
         }
 
         ConsoleService.Info("Publication sur le marketplace VS Code…");
-        var (pubExit, pubOut) = await ProcessService.RunAsync("npx", $"--yes @vscode/vsce publish --pat {token}", extDir);
-        if (pubExit != 0)
+        (int pubExit, string pubOut) pubResult;
+        if (vscePath != null)
+            pubResult = await ProcessService.RunAsync("vsce", $"publish --pat {token}", extDir);
+        else
+            pubResult = await ProcessService.RunAsync("npx", $"--yes @vscode/vsce publish --pat {token}", extDir);
+        if (pubResult.pubExit != 0)
         {
             ConsoleService.Error("Echec de la publication :");
-            ConsoleService.Error(pubOut);
-            return pubExit;
+            ConsoleService.Error(pubResult.pubOut);
+            return pubResult.pubExit;
         }
         ConsoleService.Success("Extension publiee avec succes sur le marketplace VS Code.");
-        ConsoleService.Info(pubOut);
+        ConsoleService.Info(pubResult.pubOut);
         return 0;
     }
 }

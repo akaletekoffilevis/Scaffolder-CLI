@@ -499,11 +499,32 @@ public static class UpdateService
 
             ConfigService.Set(ConfigService.Keys.PendingUpdateVersion, latest);
             ConsoleService.Info($"Mise a jour v{latest} telechargee. Elle sera appliquee au prochain lancement.");
+            NotifyUpdate(latest);
         }
         catch (Exception ex) when (ex is HttpRequestException or IOException or TaskCanceledException or JsonException)
         {
             ConsoleService.Debug($"Auto-update impossible : {ex.Message}");
         }
+    }
+
+    private static void NotifyUpdate(string version)
+    {
+        try
+        {
+            if (OperatingSystem.IsWindows())
+            {
+                ProcessService.RunAsync("powershell", $"-Command \"[System.Reflection.Assembly]::LoadWithPartialName('System.Windows.Forms') | Out-Null; [System.Windows.Forms.MessageBox]::Show('Scaffolder v{version} disponible. Relancez pour l''appliquer.', 'Mise a jour')\"").Wait();
+            }
+            else if (OperatingSystem.IsMacOS())
+            {
+                ProcessService.RunAsync("osascript", $"-e 'display notification \"Scaffolder v{version} disponible\" with title \"Mise a jour\"'").Wait();
+            }
+            else
+            {
+                ProcessService.RunAsync("notify-send", $"\"Mise a jour Scaffolder\" \"v{version} disponible\"").Wait();
+            }
+        }
+        catch { /* ignore */ }
     }
 
     private static bool IsNewer(string latest, string current)
