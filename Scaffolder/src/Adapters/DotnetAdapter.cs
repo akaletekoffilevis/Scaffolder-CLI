@@ -65,6 +65,13 @@ public class DotnetAdapter : IAdapter
         if (template is "webapi" or "blazor")
             AddLogging(outputDir);
 
+        // Force le framework cible a net10.0 (evite net11.0 si le SDK 11 est installe).
+        ForceTargetFramework(outputDir, "net10.0");
+        RemoveOpenApiPackage(outputDir);
+
+        if (template is "webapi")
+            AddWebApiStructure(outputDir, name);
+
         AddGitignore(outputDir);
         AddDockerSupport(outputDir, name, template);
         AddTestProject(outputDir, name, template);
@@ -111,6 +118,176 @@ public class DotnetAdapter : IAdapter
         content = content.Replace(marker, marker + "\n\nbuilder.Logging.ClearProviders();\nbuilder.Logging.AddConsole();");
         File.WriteAllText(programCs, content);
         ConsoleService.Debug("Logging configure dans Program.cs.");
+    }
+
+    private static void AddWebApiStructure(string outputDir, string name)
+    {
+        // Crée la structure Controllers / Services / Models / DTOs.
+        var dirs = new[] { "Controllers", "Services", "Models", "DTOs" };
+        foreach (var d in dirs)
+            Directory.CreateDirectory(Path.Combine(outputDir, d));
+
+        // Sample model
+        var modelPath = Path.Combine(outputDir, "Models", "Item.cs");
+        if (!File.Exists(modelPath))
+        {
+            File.WriteAllText(modelPath, $$"""
+            namespace {{SanitizeNamespace(name)}}.Models;
+
+            public class Item
+            {
+                public int Id { get; set; }
+                public string Name { get; set; } = string.Empty;
+                public string Description { get; set; } = string.Empty;
+                public DateTime CreatedAt { get; set; } = DateTime.UtcNow;
+            }
+            """);
+        }
+
+        // Sample DTO
+        var dtoPath = Path.Combine(outputDir, "DTOs", "ItemDto.cs");
+        if (!File.Exists(dtoPath))
+        {
+            File.WriteAllText(dtoPath, $$"""
+            namespace {{SanitizeNamespace(name)}}.DTOs;
+
+            public record ItemDto(int Id, string Name, string Description, DateTime CreatedAt);
+            """);
+        }
+
+        // Sample service interface + implementation
+        var svcInterfacePath = Path.Combine(outputDir, "Services", "IItemService.cs");
+        if (!File.Exists(svcInterfacePath))
+        {
+            File.WriteAllText(svcInterfacePath, $$"""
+            using {{SanitizeNamespace(name)}}.Models;
+
+            namespace {{SanitizeNamespace(name)}}.Services;
+
+            public interface IItemService
+            {
+                Task<IEnumerable<Item>> GetAllAsync();
+                Task<Item?> GetByIdAsync(int id);
+                Task<Item> CreateAsync(Item item);
+                Task<bool> DeleteAsync(int id);
+            }
+            """);
+        }
+
+        var svcPath = Path.Combine(outputDir, "Services", "ItemService.cs");
+        if (!File.Exists(svcPath))
+        {
+            File.WriteAllText(svcPath, $$"""
+            using {{SanitizeNamespace(name)}}.Models;
+
+            namespace {{SanitizeNamespace(name)}}.Services;
+
+            public class ItemService : IItemService
+            {
+                private readonly List<Item> _items = new();
+                private int _nextId = 1;
+
+                public Task<IEnumerable<Item>> GetAllAsync() =>
+                    Task.FromResult<IEnumerable<Item>>(_items);
+
+                public Task<Item?> GetByIdAsync(int id) =>
+                    Task.FromResult(_items.FirstOrDefault(i => i.Id == id));
+
+                public Task<Item> CreateAsync(Item item)
+                {
+                    item.Id = _nextId++;
+                    item.CreatedAt = DateTime.UtcNow;
+                    _items.Add(item);
+                    return Task.FromResult(item);
+                }
+
+                public Task<bool> DeleteAsync(int id)
+                {
+                    var item = _items.FirstOrDefault(i => i.Id == id);
+                    if (item == null) return Task.FromResult(false);
+                    _items.Remove(item);
+                    return Task.FromResult(true);
+                }
+            }
+            """);
+        }
+
+        // Sample controller
+        var ctrlPath = Path.Combine(outputDir, "Controllers", "ItemsController.cs");
+        if (!File.Exists(ctrlPath))
+        {
+            File.WriteAllText(ctrlPath, $$"""
+            using Microsoft.AspNetCore.Mvc;
+            using {{SanitizeNamespace(name)}}.DTOs;
+            using {{SanitizeNamespace(name)}}.Models;
+            using {{SanitizeNamespace(name)}}.Services;
+
+            namespace {{SanitizeNamespace(name)}}.Controllers;
+
+            [ApiController]
+            [Route("api/[controller]")]
+            public class ItemsController : ControllerBase
+            {
+                private readonly IItemService _service;
+
+                public ItemsController(IItemService service) => _service = service;
+
+                [HttpGet]
+                public async Task<ActionResult<IEnumerable<ItemDto>>> GetAll()
+                {
+                    var items = await _service.GetAllAsync();
+                    return Ok(items.Select(i => new ItemDto(i.Id, i.Name, i.Description, i.CreatedAt)));
+                }
+
+                [HttpGet("{id}")]
+                public async Task<ActionResult<ItemDto>> GetById(int id)
+                {
+                    var item = await _service.GetByIdAsync(id);
+                    if (item == null) return NotFound();
+                    return Ok(new ItemDto(item.Id, item.Name, item.Description, item.CreatedAt));
+                }
+
+                [HttpPost]
+                public async Task<ActionResult<ItemDto>> Create(Item item)
+                {
+                    var created = await _service.CreateAsync(item);
+                    return CreatedAtAction(nameof(GetById), new { id = created.Id },
+                        new ItemDto(created.Id, created.Name, created.Description, created.CreatedAt));
+                }
+
+                [HttpDelete("{id}")]
+                public async Task<IActionResult> Delete(int id)
+                {
+                    var deleted = await _service.DeleteAsync(id);
+                    return deleted ? NoContent() : NotFound();
+                }
+            }
+            """);
+        }
+
+        // Register services in Program.cs
+        var programCs = Path.Combine(outputDir, "Program.cs");
+        if (File.Exists(programCs))
+        {
+            var content = File.ReadAllText(programCs);
+            if (!content.Contains("IItemService"))
+            {
+                // Ajoute les using nécessaires en haut du fichier.
+                if (!content.Contains("using " + SanitizeNamespace(name) + ".Services;", StringComparison.Ordinal))
+                {
+                    content = $"using {SanitizeNamespace(name)}.Services;\nusing {SanitizeNamespace(name)}.Controllers;\n" + content;
+                }
+                content = content.Replace(
+                    "builder.Services.AddOpenApi();",
+                    "builder.Services.AddScoped<IItemService, ItemService>();\nbuilder.Services.AddControllers();");
+                content = content.Replace(
+                    "app.MapOpenApi();",
+                    "app.MapControllers();");
+                File.WriteAllText(programCs, content);
+            }
+        }
+
+        ConsoleService.Debug("Structure webapi (Controllers/Services/Models/DTOs) generee.");
     }
 
     private static void AddGitignore(string outputDir)
@@ -195,7 +372,7 @@ public class DotnetAdapter : IAdapter
             <Project Sdk="Microsoft.NET.Sdk">
 
               <PropertyGroup>
-                <TargetFramework>net10.0</TargetFramework>
+                <TargetFramework>{GetTargetFramework(outputDir)}</TargetFramework>
                 <ImplicitUsings>enable</ImplicitUsings>
                 <Nullable>enable</Nullable>
                 <IsPackable>false</IsPackable>
@@ -255,6 +432,47 @@ public class DotnetAdapter : IAdapter
         }
 
         ConsoleService.Debug("Solution .sln generee.");
+    }
+
+    private static void RemoveOpenApiPackage(string outputDir)
+    {
+        foreach (var csproj in Directory.GetFiles(outputDir, "*.csproj", SearchOption.TopDirectoryOnly))
+        {
+            var content = File.ReadAllText(csproj);
+            content = System.Text.RegularExpressions.Regex.Replace(
+                content, @"<PackageReference Include=""Microsoft\.AspNetCore\.OpenApi""[^/]*/>", "");
+            File.WriteAllText(csproj, content);
+        }
+    }
+
+    private static void ForceTargetFramework(string outputDir, string framework)
+    {
+        foreach (var csproj in Directory.GetFiles(outputDir, "*.csproj", SearchOption.TopDirectoryOnly))
+        {
+            var content = File.ReadAllText(csproj);
+            content = System.Text.RegularExpressions.Regex.Replace(
+                content, @"<TargetFramework>[^<]+</TargetFramework>", $"<TargetFramework>{framework}</TargetFramework>");
+            // Exclut les fichiers du projet de tests du build principal (SDK inclut **/*.cs par defaut).
+            if (!content.Contains("<Compile Remove=", StringComparison.Ordinal))
+            {
+                content = content.Replace(
+                    "</PropertyGroup>",
+                    "</PropertyGroup>\n  <ItemGroup>\n    <Compile Remove=\"**\\Tests\\**\\*.cs\" />\n    <Compile Remove=\"**\\*.Tests\\**\\*.cs\" />\n  </ItemGroup>");
+            }
+            File.WriteAllText(csproj, content);
+        }
+    }
+
+    private static string GetTargetFramework(string outputDir)
+    {
+        var csproj = Directory.GetFiles(outputDir, "*.csproj", SearchOption.TopDirectoryOnly).FirstOrDefault();
+        if (csproj != null)
+        {
+            var content = File.ReadAllText(csproj);
+            var match = System.Text.RegularExpressions.Regex.Match(content, @"<TargetFramework>([^<]+)</TargetFramework>");
+            if (match.Success) return match.Groups[1].Value;
+        }
+        return "net10.0";
     }
 
     private static string SanitizeNamespace(string value)
