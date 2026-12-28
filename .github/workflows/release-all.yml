@@ -355,10 +355,11 @@ jobs:
       WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
       - name: Install wingetcreate
-        shell: bash
+        shell: pwsh
         run: |
-          dotnet tool install --global wingetcreate
-          echo "$HOME/.dotnet/tools" >> $GITHUB_PATH
+          $url = "https://github.com/microsoft/winget-create/releases/latest/download/wingetcreate.exe"
+          Invoke-WebRequest -Uri $url -OutFile "$env:RUNNER_TEMP\wingetcreate.exe"
+          "$env:RUNNER_TEMP" | Out-File -FilePath $env:GITHUB_PATH -Append -Encoding utf8
 
       - name: Submit to winget
         shell: bash
