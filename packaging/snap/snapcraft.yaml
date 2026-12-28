@@ -11,6 +11,6 @@ parts:
   scaffold:
     plugin: dump
     source: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-linux-x64.tar.gz
-    source-checksum: sha256/ddd32449e8bed1a6aa639223bf974da467917da02532afdcb2c75991ed36da50
+    source-checksum: sha256/dfde812c6010c4d3a89d1acc3dbca833153c929a4996a8db3ba006128ff3db1d
     organize:
       scaffold: bin/scaffold

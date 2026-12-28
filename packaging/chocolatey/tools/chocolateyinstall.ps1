@@ -1,7 +1,7 @@
 $ErrorActionPreference = 'Stop'
 $toolsDir = "$(Split-Path -parent $MyInvocation.MyCommand.Definition)"
 $url = 'https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-win-x64.tar.gz'
-$checksum = 'c9e4184503b5fc6f664ac0bd31d8ace9705987e050f5b2a37f59d050c8744cc1'
+$checksum = 'b0fc9e413895dc40b00c558457e379ea610addc05f2e169faabb95d559edf6b5'
 
 $packageArgs = @{
   packageName    = 'scaffold'

@@ -7,20 +7,20 @@ class Scaffold < Formula
   on_macos do
     if Hardware::CPU.arm?
       url "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-osx-arm64.tar.gz"
-      sha256 "bd9f329971a976997746c94d99c4e3bcddaa0ac622f39435750e88ab49ad9050"
+      sha256 "60cf006320a6d47a2c46acc7c716937a96005e7904268b64e417058347200cd8"
     else
       url "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-osx-x64.tar.gz"
-      sha256 "faff9d0d13adeb37894ccf435b9cb6fd2c67920004c2d19c9b924a548e6b8fa3"
+      sha256 "a3351da0053adf425fd813c6c7020ab93005ce8e751c52901294dedcc4a4b1d8"
     end
   end
 
   on_linux do
     if Hardware::CPU.arm?
       url "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-linux-arm64.tar.gz"
-      sha256 "f4bbb0e8b6faca85ec99457c78e2355dc2b5b44befb9e978d67c5b9d97bed2bf"
+      sha256 "fcb71b306504dd6954df00fa2810c0b0a4385af6715c56232eb2ee5d77cef653"
     else
       url "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-linux-x64.tar.gz"
-      sha256 "ddd32449e8bed1a6aa639223bf974da467917da02532afdcb2c75991ed36da50"
+      sha256 "dfde812c6010c4d3a89d1acc3dbca833153c929a4996a8db3ba006128ff3db1d"
     end
   end
 

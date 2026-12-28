@@ -6,11 +6,11 @@
   "architecture": {
     "64bit": {
       "url": "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-win-x64.tar.gz",
-      "hash": "c9e4184503b5fc6f664ac0bd31d8ace9705987e050f5b2a37f59d050c8744cc1"
+      "hash": "b0fc9e413895dc40b00c558457e379ea610addc05f2e169faabb95d559edf6b5"
     },
     "arm64": {
       "url": "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-win-arm64.tar.gz",
-      "hash": "19448194b0e99b176e139313a3e59844a0d48306f72500e81589f4312e32d4a0"
+      "hash": "f4b86668118056dd7c9553f6c6850ce15eeb66ff0e3455411bcb25e2f2c05a65"
     }
   },
   "bin": "scaffold.exe"
