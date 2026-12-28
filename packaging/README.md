@@ -38,7 +38,7 @@ et les vrais SHA-256 calculés sur les archives publiées. Aucune version ni emp
 
 ### npm
 ```bash
-npm install -g scaffold-cli
+npm install -g @akaletekoffilevis/scaffold
 ```
 
 ### Homebrew
