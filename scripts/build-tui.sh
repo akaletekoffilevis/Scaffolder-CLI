@@ -29,7 +29,7 @@ if command -v cygpath >/dev/null 2>&1; then BUN_OUT="$(cygpath -w "$TMP_EXE")"; 
 
 (
   cd "$TUI_DIR"
-  bun install --frozen-lockfile --os="*" --cpu="*"
+  bun install --frozen-lockfile --os="*" --cpu="*" --libc="*"
   bun build --compile --target="$TARGET" --define "process.env.OPENTUI_LIBC=\"$LIBC\"" ./src/main.ts --outfile "$BUN_OUT"
 )
 

@@ -55,7 +55,7 @@ jobs:
       - name: Install TUI dependencies for all targets
         working-directory: tui
         shell: bash
-        run: bun install --frozen-lockfile --os="*" --cpu="*"
+        run: bun install --frozen-lockfile --os="*" --cpu="*" --libc="*"
 
       - name: Build OpenTUI standalone executable
         shell: bash

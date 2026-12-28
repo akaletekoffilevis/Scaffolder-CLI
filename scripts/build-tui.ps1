@@ -29,7 +29,7 @@ $libc = if ($Rid -like "linux-musl*") { "musl" } else { "glibc" }
 
 Push-Location $tuiDir
 try {
-  bun install --frozen-lockfile --os="*" --cpu="*"
+  bun install --frozen-lockfile --os="*" --cpu="*" --libc="*"
   bun build --compile --target=$($targets[$Rid]) --define "process.env.OPENTUI_LIBC=`"$libc`"" ./src/main.ts --outfile $tmpExe
 } finally {
   Pop-Location
