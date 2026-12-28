@@ -2,7 +2,7 @@
 <package xmlns="http://schemas.microsoft.com/packaging/2015/06/nuspec.xsd">
   <metadata>
     <id>scaffold</id>
-    <version>2.6.0</version>
+    <version>2.7.0</version>
     <title>Scaffolder</title>
     <authors>Koffi Levis Akalete</authors>
     <owners>Koffi Levis Akalete</owners>

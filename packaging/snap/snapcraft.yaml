@@ -1,5 +1,5 @@
 name: scaffold
-version: '2.6.0'
+version: '2.7.0'
 summary: CLI universel pour generer des projets
 description: |
   Scaffolder genere des projets prets a coder dans 15 ecosystemes.
@@ -10,7 +10,7 @@ base: core22
 parts:
   scaffold:
     plugin: dump
-    source: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.6.0/scaffold-linux-x64.tar.gz
-    source-checksum: sha256/07980e4396afe3102fb89b15cdb9021f9bd59cefa71ed44e8f76743922e96bca
+    source: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-linux-x64.tar.gz
+    source-checksum: sha256/ddd32449e8bed1a6aa639223bf974da467917da02532afdcb2c75991ed36da50
     organize:
       scaffold: bin/scaffold

@@ -1,16 +1,16 @@
 {
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "CLI universel pour generer des projets dans tous les langages",
   "homepage": "https://github.com/akaletekoffilevis/Scaffolder-CLI",
   "license": "MIT",
   "architecture": {
     "64bit": {
-      "url": "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.6.0/scaffold-win-x64.tar.gz",
-      "hash": "001d2d3f50943d89eb8acd2c3861998ffb827899e75f5ca74187dde62a7c4534"
+      "url": "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-win-x64.tar.gz",
+      "hash": "c9e4184503b5fc6f664ac0bd31d8ace9705987e050f5b2a37f59d050c8744cc1"
     },
     "arm64": {
-      "url": "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.6.0/scaffold-win-arm64.tar.gz",
-      "hash": "1a68407799b4d2a9d7f1e9b9f3b75a94b86ef5b2a0736d82fb72d6d84a8582fd"
+      "url": "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-win-arm64.tar.gz",
+      "hash": "19448194b0e99b176e139313a3e59844a0d48306f72500e81589f4312e32d4a0"
     }
   },
   "bin": "scaffold.exe"

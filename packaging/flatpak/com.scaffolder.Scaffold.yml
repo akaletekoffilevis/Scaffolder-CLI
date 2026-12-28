@@ -10,5 +10,5 @@ modules:
       - install -D scaffold /app/bin/scaffold
     sources:
       - type: archive
-        url: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.6.0/scaffold-linux-x64.tar.gz
-        sha256: 07980e4396afe3102fb89b15cdb9021f9bd59cefa71ed44e8f76743922e96bca
+        url: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.7.0/scaffold-linux-x64.tar.gz
+        sha256: ddd32449e8bed1a6aa639223bf974da467917da02532afdcb2c75991ed36da50

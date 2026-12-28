@@ -1,6 +1,6 @@
 {
   "name": "@akaletekoffilevis/scaffold",
-  "version": "2.6.0",
+  "version": "2.7.0",
   "description": "CLI universel pour générer des projets dans tous les langages",
   "bin": {
     "scaffold": "bin/scaffold"
