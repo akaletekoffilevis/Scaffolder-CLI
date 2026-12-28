@@ -10,8 +10,8 @@
     <RootNamespace>Scaffolder</RootNamespace>
     <AssemblyName>scaffold</AssemblyName>
     <Description>CLI universel pour générer des projets dans tous les langages</Description>
-    <Version>2.6.0</Version>
-    <InformationalVersion>2.6.0</InformationalVersion>
+    <Version>2.7.0</Version>
+    <InformationalVersion>2.7.0</InformationalVersion>
     <StripSymbols>true</StripSymbols>
     <OptimizationPreference>Speed</OptimizationPreference>
     <IlcOptimizationPreference>Speed</IlcOptimizationPreference>
@@ -26,7 +26,10 @@
   <ItemGroup>
     <PackageReference Include="System.CommandLine" Version="2.0.8" />
     <PackageReference Include="Spectre.Console" Version="0.49.1" />
-    <PackageReference Include="Terminal.Gui" Version="2.5.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="tui-bin\**\*.gz" LogicalName="Scaffolder.Tui.%(Filename)%(Extension)" />
   </ItemGroup>
 
   <ItemGroup>

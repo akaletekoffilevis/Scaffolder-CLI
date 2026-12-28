@@ -37,28 +37,37 @@ if (!fs.existsSync(binDir)) fs.mkdirSync(binDir, { recursive: true });
 
 console.log(`Téléchargement de ${asset}...`);
 const file = path.join(binDir, asset);
-const out = fs.createWriteStream(file);
 
-https.get(url, (res) => {
-  if (res.statusCode !== 200) {
-    console.error(`Erreur HTTP ${res.statusCode}`);
-    process.exit(1);
-  }
-  res.pipe(out);
-  out.on('finish', () => {
-    out.close();
-    // Extract
-    try {
-      execSync(`tar -xzf "${file}" -C "${binDir}"`, { stdio: 'inherit' });
-      fs.unlinkSync(file);
-      fs.chmodSync(path.join(binDir, binName), 0o755);
-      console.log('Scaffolder installé avec succès.');
-    } catch (e) {
-      console.error('Erreur d\'extraction:', e.message);
+function download(targetUrl, redirects = 5) {
+  https.get(targetUrl, (res) => {
+    if ([301, 302, 307, 308].includes(res.statusCode) && res.headers.location && redirects > 0) {
+      res.resume();
+      download(new URL(res.headers.location, targetUrl).toString(), redirects - 1);
+      return;
+    }
+    if (res.statusCode !== 200) {
+      console.error(`Erreur HTTP ${res.statusCode} pour ${targetUrl}`);
       process.exit(1);
     }
+    const out = fs.createWriteStream(file);
+    res.pipe(out);
+    out.on('finish', () => {
+      out.close();
+      // Extract
+      try {
+        execSync(`tar -xzf "${file}" -C "${binDir}"`, { stdio: 'inherit' });
+        fs.unlinkSync(file);
+        fs.chmodSync(path.join(binDir, binName), 0o755);
+        console.log('Scaffolder installé avec succès.');
+      } catch (e) {
+        console.error('Erreur d\'extraction:', e.message);
+        process.exit(1);
+      }
+    });
+  }).on('error', (e) => {
+    console.error('Erreur de téléchargement:', e.message);
+    process.exit(1);
   });
-}).on('error', (e) => {
-  console.error('Erreur de téléchargement:', e.message);
-  process.exit(1);
-});
+}
+
+download(url);

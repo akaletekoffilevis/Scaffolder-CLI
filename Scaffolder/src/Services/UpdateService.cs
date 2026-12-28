@@ -39,11 +39,11 @@ public static class UpdateService
                     return plus > 0 ? v[..plus] : v;
                 }
 
-                return Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "2.6.0";
+                return Assembly.GetExecutingAssembly().GetName().Version?.ToString() ?? "0.0.0";
             }
             catch
             {
-                return "2.6.0";
+                return "0.0.0";
             }
         }
     }

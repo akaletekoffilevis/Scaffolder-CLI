@@ -11,4 +11,4 @@ modules:
     sources:
       - type: archive
         url: https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/v2.6.0/scaffold-linux-x64.tar.gz
-        sha256: PLACEHOLDER_SHA256
+        sha256: 07980e4396afe3102fb89b15cdb9021f9bd59cefa71ed44e8f76743922e96bca

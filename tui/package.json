@@ -1,0 +1,21 @@
+{
+  "name": "scaffold-tui",
+  "module": "src/main.ts",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "dev": "bun src/main.ts",
+    "build": "bun build --compile ./src/main.ts --outfile ./scaffold-tui",
+    "typecheck": "bun check",
+    "test": "bun test"
+  },
+  "devDependencies": {
+    "@types/bun": "latest"
+  },
+  "peerDependencies": {
+    "typescript": "^7"
+  },
+  "dependencies": {
+    "@opentui/core": "0.9.19"
+  }
+}

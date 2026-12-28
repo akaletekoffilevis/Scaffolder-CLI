@@ -44,12 +44,41 @@ jobs:
             os: macos-latest
 
     runs-on: ${{ matrix.os }}
-    defaults:
-      run:
-        working-directory: Scaffolder
 
     steps:
       - uses: actions/checkout@v4
+
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "latest"
+
+      - name: Install TUI dependencies for all targets
+        working-directory: tui
+        shell: bash
+        run: bun install --frozen-lockfile --os="*" --cpu="*"
+
+      - name: Build OpenTUI standalone executable
+        shell: bash
+        run: |
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            pwsh ./scripts/build-tui.ps1 "${{ matrix.rid }}"
+          else
+            bash ./scripts/build-tui.sh "${{ matrix.rid }}"
+          fi
+
+      - name: Collect OpenTUI FFmpeg licenses
+        if: matrix.rid == 'linux-x64'
+        shell: bash
+        run: |
+          mkdir -p opentui-licenses
+          cp tui/node_modules/@opentui/core-linux-x64/LICENSE-FFMPEG opentui-licenses/
+          cp tui/node_modules/@opentui/core-linux-x64/FFMPEG-SOURCE.md opentui-licenses/
+
+      - uses: actions/upload-artifact@v4
+        if: matrix.rid == 'linux-x64'
+        with:
+          name: opentui-licenses
+          path: opentui-licenses/*
 
       - uses: actions/setup-dotnet@v4
         with:
@@ -64,55 +93,106 @@ jobs:
         run: sudo apt-get update && sudo apt-get install -y musl-tools
 
       - name: Restore
+        working-directory: Scaffolder
         run: dotnet restore -r ${{ matrix.rid }}
 
-      - name: Publish AOT
+      - name: Publish AOT (${{ matrix.rid }})
+        working-directory: Scaffolder
         run: dotnet publish -c Release -r ${{ matrix.rid }} --self-contained --no-restore /p:StripSymbols=false
 
       - name: Package binary (Unix)
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          cd bin/Release/net10.0/${{ matrix.rid }}/publish
-          tar -czf ../../../../../scaffold-${{ matrix.rid }}.tar.gz scaffold
-          ls -lh ../../../../../scaffold-${{ matrix.rid }}.tar.gz
+          mkdir -p artifacts
+          tar -czf "artifacts/scaffold-${{ matrix.rid }}.tar.gz" -C "Scaffolder/bin/Release/net10.0/${{ matrix.rid }}/publish" scaffold
+          ls -lh "artifacts/scaffold-${{ matrix.rid }}.tar.gz"
 
       - name: Package binary (Windows)
         if: runner.os == 'Windows'
         shell: bash
         run: |
-          cd bin/Release/net10.0/${{ matrix.rid }}/publish
-          tar -czf ../../../../../scaffold-${{ matrix.rid }}.tar.gz scaffold.exe
-          ls -lh ../../../../../scaffold-${{ matrix.rid }}.tar.gz
+          mkdir -p artifacts
+          tar -czf "artifacts/scaffold-${{ matrix.rid }}.tar.gz" -C "Scaffolder/bin/Release/net10.0/${{ matrix.rid }}/publish" scaffold.exe
+          ls -lh "artifacts/scaffold-${{ matrix.rid }}.tar.gz"
 
       - uses: actions/upload-artifact@v4
         with:
           name: scaffold-${{ matrix.rid }}
-          path: Scaffolder/scaffold-${{ matrix.rid }}.tar.gz
+          path: artifacts/scaffold-${{ matrix.rid }}.tar.gz
 
   # ============================================
-  # 2. Create GitHub Release
+  # 2. Create .deb package
+  # ============================================
+  deb:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: scaffold-linux-x64
+          path: artifacts
+
+      - name: Create .deb
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          mkdir -p "pkg/scaffold_${VERSION}_amd64/DEBIAN" "pkg/scaffold_${VERSION}_amd64/usr/local/bin"
+          tar -xzf artifacts/scaffold-linux-x64.tar.gz -C "pkg/scaffold_${VERSION}_amd64/usr/local/bin/"
+          cat > "pkg/scaffold_${VERSION}_amd64/DEBIAN/control" << EOF
+          Package: scaffold
+          Version: $VERSION
+          Section: devel
+          Priority: optional
+          Architecture: amd64
+          Maintainer: Koffi Levis Akalete <l.akalete20@gmail.com>
+          Description: CLI universel pour generer des projets
+          EOF
+          dpkg-deb --build "pkg/scaffold_${VERSION}_amd64" artifacts/
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: scaffold-deb
+          path: artifacts/*.deb
+
+  # ============================================
+  # 3. Create GitHub Release (source of truth)
   # ============================================
   release:
-    if: always()
-    needs: build
+    if: success()
+    needs: [build, deb]
     runs-on: ubuntu-latest
     permissions:
       contents: write
 
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: artifacts
 
+      - name: Generate SHA256SUMS.txt
+        run: |
+          cd artifacts
+          find . -type f -name 'scaffold-*.tar.gz' -exec sha256sum {} \; | sed 's|^\./||' | sort -k2 > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
       - name: Create Release
         uses: softprops/action-gh-release@v2
         with:
-          files: artifacts/**/*.tar.gz
+          files: |
+            install.sh
+            install.bat
+            artifacts/**/*.tar.gz
+            artifacts/**/*.deb
+            artifacts/SHA256SUMS.txt
+            artifacts/**/SHA256SUMS.txt
+            artifacts/**/LICENSE-FFMPEG
+            artifacts/**/FFMPEG-SOURCE.md
           generate_release_notes: true
 
   # ============================================
-  # 3. Publish to npm (trusted publisher via OIDC)
+  # 4. Publish to npm (trusted publisher via OIDC)
   # ============================================
   npm-publish:
     needs: release
@@ -135,70 +215,110 @@ jobs:
         run: |
           VERSION=${GITHUB_REF_NAME#v}
           sed -i "s/\"version\": \".*\"/\"version\": \"$VERSION\"/" package.json
-          sed -i "s/const VERSION = require.*;/const VERSION = '$VERSION';/" scripts/install-binary.js
 
       - name: Publish to npm (trusted publisher)
         working-directory: cli/packaging/npm
         run: npm publish --access public --provenance
-        env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
 
   # ============================================
-  # 4. Update Homebrew formula
+  # 5. Update all manifests with real SHA-256
+  #    and sync Homebrew / Scoop taps
   # ============================================
-  homebrew:
+  packaging:
     needs: release
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
         with:
-          repository: akaletekoffilevis/homebrew-tap
-          token: ${{ secrets.GH_PAT }}
-          path: tap
+          path: repo
 
-      - name: Update formula
-        working-directory: tap
+      - uses: actions/download-artifact@v4
+        with:
+          path: artifacts
+
+      - name: Regenerate manifests
         run: |
           VERSION=${GITHUB_REF_NAME#v}
-          # Update version in scaffold.rb
-          sed -i "s/version \".*\"/version \"$VERSION\"/" Formula/scaffold.rb
-          sed -i "s/v[0-9.]*\/scaffold-/v$VERSION\/scaffold-/g" Formula/scaffold.rb
+          bash repo/scripts/update-packaging.sh "$VERSION" "$PWD/artifacts" "$PWD/repo"
+
+      - name: Commit updated manifests in main repo
+        working-directory: repo
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add packaging
+          if git diff --cached --quiet; then
+            echo "Aucun manifest à mettre à jour."
+          else
+            git commit -m "chore: bump packaging to $VERSION [skip ci]"
+            git push
+          fi
+
+      - name: Sync Homebrew tap
+        working-directory: repo
+        run: |
+          VERSION=${GITHUB_REF_NAME#v}
+          git clone "https://x-access-token:${{ secrets.GH_PAT }}@github.com/akaletekoffilevis/homebrew-tap.git" ../tap
+          cp packaging/homebrew/scaffold.rb ../tap/Formula/scaffold.rb
+          cd ../tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add Formula/scaffold.rb
-          git commit -m "chore: bump scaffold to $VERSION"
-          git push
+          if git diff --cached --quiet; then
+            echo "Homebrew tap déjà à jour."
+          else
+            git commit -m "chore: bump scaffold to $VERSION"
+            git push
+          fi
 
-  # ============================================
-  # 5. Update Scoop manifest
-  # ============================================
-  scoop:
-    needs: release
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          repository: akaletekoffilevis/scoop-bucket
-          token: ${{ secrets.GH_PAT }}
-          path: bucket
-
-      - name: Update manifest
-        working-directory: bucket
+      - name: Sync Scoop bucket
+        working-directory: repo
         run: |
           VERSION=${GITHUB_REF_NAME#v}
-          sed -i "s/\"version\": \".*\"/\"version\": \"$VERSION\"/" scaffold.json
-          sed -i "s/v[0-9.]*\/scaffold-/v$VERSION\/scaffold-/g" scaffold.json
+          git clone "https://x-access-token:${{ secrets.GH_PAT }}@github.com/akaletekoffilevis/scoop-bucket.git" ../bucket
+          cp packaging/scoop/scaffold.json ../bucket/scaffold.json
+          cd ../bucket
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add scaffold.json
-          git commit -m "chore: bump scaffold to $VERSION"
-          git push
+          if git diff --cached --quiet; then
+            echo "Scoop bucket déjà à jour."
+          else
+            git commit -m "chore: bump scaffold to $VERSION"
+            git push
+          fi
 
   # ============================================
-  # 6. Build and push Docker image
+  # 6. Push Chocolatey package (if API key set)
+  # ============================================
+  chocolatey:
+    needs: packaging
+    runs-on: windows-latest
+    env:
+      CHOCOLATEY_API_KEY: ${{ secrets.CHOCOLATEY_API_KEY }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Pack and push
+        shell: pwsh
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:CHOCOLATEY_API_KEY)) {
+            Write-Host "CHOCOLATEY_API_KEY absent, publication ignorée."
+            exit 0
+          }
+          choco pack packaging/chocolatey/scaffold.nuspec --outputdirectory packaging/chocolatey
+          choco push packaging/chocolatey/scaffold.$($env:GITHUB_REF_NAME.TrimStart('v')).nupkg --source https://push.chocolatey.org/ --api-key $env:CHOCOLATEY_API_KEY
+
+  # ============================================
+  # 7. Build and push Docker image
   # ============================================
   docker:
     needs: release
     runs-on: ubuntu-latest
     permissions:
       packages: write
-
     steps:
       - uses: actions/checkout@v4
 
@@ -214,42 +334,10 @@ jobs:
         with:
           context: .
           push: true
+          build-args: CACHE_BUST=${{ github.sha }}
           tags: |
             ghcr.io/akaletekoffilevis/scaffolder:${{ github.ref_name }}
             ghcr.io/akaletekoffilevis/scaffolder:latest
-
-  # ============================================
-  # 7. Create .deb package
-  # ============================================
-  deb:
-    needs: build
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/download-artifact@v4
-        with:
-          name: scaffold-linux-x64
-          path: artifacts
-
-      - name: Create .deb
-        run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          mkdir -p scaffold_${VERSION}_amd64/DEBIAN scaffold_${VERSION}_amd64/usr/local/bin
-          tar -xzf artifacts/scaffold-linux-x64.tar.gz -C scaffold_${VERSION}_amd64/usr/local/bin/
-          cat > scaffold_${VERSION}_amd64/DEBIAN/control << EOF
-          Package: scaffold
-          Version: $VERSION
-          Section: devel
-          Priority: optional
-          Architecture: amd64
-          Maintainer: Koffi Levis Akalete <l.akalete20@gmail.com>
-          Description: CLI universel pour generer des projets
-          EOF
-          dpkg-deb --build scaffold_${VERSION}_amd64
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: scaffold-deb
-          path: scaffold_${{ github.ref_name }}_amd64.deb
 
   # ============================================
   # 8. Submit to winget
@@ -257,11 +345,17 @@ jobs:
   winget:
     needs: release
     runs-on: windows-latest
+    env:
+      WINGET_TOKEN: ${{ secrets.WINGET_TOKEN }}
     steps:
       - name: Submit to winget
-        run: |
-          VERSION=${GITHUB_REF_NAME#v}
-          wingetcreate update akaletekoffilevis.Scaffolder --version $VERSION `
-            --urls "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/$GITHUB_REF_NAME/scaffold-win-x64.tar.gz" `
-            --submit --token ${{ secrets.WINGET_TOKEN }}
         shell: bash
+        run: |
+          if [ -z "$WINGET_TOKEN" ]; then
+            echo "WINGET_TOKEN absent, soumission ignorée."
+            exit 0
+          fi
+          VERSION=${GITHUB_REF_NAME#v}
+          wingetcreate update akaletekoffilevis.Scaffolder --version "$VERSION" \
+            --urls "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/$GITHUB_REF_NAME/scaffold-win-x64.tar.gz" \
+            --submit --token "$WINGET_TOKEN"
