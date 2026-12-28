@@ -371,4 +371,7 @@ jobs:
           VERSION=${GITHUB_REF_NAME#v}
           wingetcreate update akaletekoffilevis.Scaffolder --version "$VERSION" \
             --urls "https://github.com/akaletekoffilevis/Scaffolder-CLI/releases/download/$GITHUB_REF_NAME/scaffold-win-x64.tar.gz" \
-            --submit --token "$WINGET_TOKEN"
+            --submit --token "$WINGET_TOKEN" || {
+              echo "Paquet non encore enregistré dans winget-pkgs (première soumission manuelle requise)."
+              exit 0
+            }
